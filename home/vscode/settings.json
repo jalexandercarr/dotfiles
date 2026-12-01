@@ -4,6 +4,13 @@
     "editor.fontFamily": "'FiraMono Nerd Font', Menlo, Monaco, 'Courier New', monospace",
     "editor.rulers": [80],
     "workbench.editor.enablePreview": true,
+    "workbench.editor.revealIfOpen": false,
+    "workbench.editor.autoLockGroups": {
+        "terminalEditor": false,
+        "mainThreadWebview-simpleBrowser.view": false,
+        "mainThreadWebview-browserPreview": false,
+        "workbench.editor.processExplorer": false
+    },
     "explorer.confirmDelete": false,
     "explorer.confirmDragAndDrop": false,
     "terminal.integrated.defaultLocation": "editor",
@@ -59,6 +66,7 @@
 
     // Extensions - Claude
     "claudeCode.preferredLocation": "panel",
+    "claudeCode.lockEditorGroups": false,
     "workbench.activityBar.compact": true,
     "workbench.editor.closeEmptyGroups": false,
 
