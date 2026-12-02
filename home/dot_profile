@@ -11,8 +11,14 @@ if [ -d "$HOME/.local/bin" ]; then
 fi
 
 # Directory listing colors
-# GNU coreutils (Linux) palette
-export LS_COLORS="${LS_COLORS:-}:di=04;36:ex=91"
+# GNU coreutils (Linux) palette, appended once so nested logins don't repeat it
+_ls_colors="di=04;36:ex=91"
+case ":${LS_COLORS:-}:" in
+    *":$_ls_colors:"*) ;;
+    *) LS_COLORS="${LS_COLORS:+$LS_COLORS:}$_ls_colors" ;;
+esac
+export LS_COLORS
+unset _ls_colors
 # BSD ls (macOS) palette — CLICOLOR enables color, LSCOLORS sets it.
 # Directory: bold cyan; executable: bold red; everything else default.
 export CLICOLOR=1
@@ -65,6 +71,26 @@ fi
 if [ -f "$HOME/.env" ]; then
     . "$HOME/.env" </dev/null >&2
 fi
+
+# Nested login shells re-run this file after the system profile has reset or
+# reordered PATH, so drop repeated entries, keeping each one's first position.
+# The entries this file prepends therefore stay in front.
+_dedupe_path() {
+    _remaining="$PATH:"
+    _deduped=""
+    while [ -n "$_remaining" ]; do
+        _entry="${_remaining%%:*}"
+        _remaining="${_remaining#*:}"
+        case ":$_deduped:" in
+            *":$_entry:"*) ;;
+            *) _deduped="${_deduped:+$_deduped:}$_entry" ;;
+        esac
+    done
+    PATH="$_deduped"
+    unset _remaining _deduped _entry
+}
+_dedupe_path
+unset -f _dedupe_path
 
 # Lets .bashrc, .zshrc and .zshenv skip re-sourcing this file (and duplicating
 # PATH entries)
