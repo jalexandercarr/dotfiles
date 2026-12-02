@@ -48,6 +48,10 @@ test-hooks: ## Run Claude Code safety hook tests (host, no container needed)
 test-ghcr-cleanup: ## Test the GHCR cleanup keep/delete rules against fixtures
 	./test/ghcr-cleanup-test.sh
 
+.PHONY: test-log-helper
+test-log-helper: ## Test the install script log helper (host, no container needed)
+	./test/log-helper-test.sh
+
 .PHONY: test
 test: test-ubuntu test-amazon ## Run chezmoi tests on all containers
 
@@ -131,6 +135,7 @@ help: ## Show this help
 	@echo "  shellcheck             Lint shell scripts and rendered chezmoi templates"
 	@echo "  test-hooks             Run Claude Code safety hook tests (host, no container)"
 	@echo "  test-ghcr-cleanup      Test the GHCR cleanup keep/delete rules"
+	@echo "  test-log-helper        Test the install script log helper"
 	@echo "  test                   Run chezmoi tests on all containers"
 	@echo "  test-ubuntu            Run chezmoi test on the Ubuntu container"
 	@echo "  test-amazon            Run chezmoi test on the Amazon Linux container"
