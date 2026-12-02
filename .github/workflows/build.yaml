@@ -38,6 +38,8 @@ jobs:
       uses: actions/checkout@v7
     - name: Run hooks test
       run: make test-hooks
+    - name: Run log helper test
+      run: make test-log-helper
 
   # Detect if Dockerfile.dev changed
   check-dev:

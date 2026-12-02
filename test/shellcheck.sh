@@ -51,6 +51,7 @@ STATIC_FILES=(
     test/chezmoi-test.sh
     test/hooks-test.sh
     test/ghcr-cleanup-test.sh
+    test/log-helper-test.sh
     .github/scripts/ghcr-cleanup.sh
 )
 

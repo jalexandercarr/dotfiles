@@ -119,9 +119,10 @@ with_spinner() {
         sleep 0.1
     done
     
-    # Get exit status
-    wait "$pid"
-    local exit_code=$?
+    # Callers run under `set -e`, where a bare failing `wait` would exit the
+    # script before the failure is reported
+    local exit_code=0
+    wait "$pid" || exit_code=$?
     
     if [[ $exit_code -eq 0 ]]; then
         print_done "$message"
