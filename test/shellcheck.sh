@@ -39,6 +39,7 @@ STATIC_FILES=(
     home/dot_aliases
     home/dot_bash_completion
     home/dot_zprofile
+    home/dot_zshenv
     home/dot_bash_profile
     home/dot_claude/hooks/executable_block-dangerous-bash.sh
     home/dot_claude/hooks/executable_block-dangerous-git.sh

@@ -41,6 +41,10 @@ The Zsh prompt (`~/.zshrc`) shows Git branch, Kubernetes context/namespace, comm
 | `ll` | `ls -alF` |
 | `la` | `ls -A` |
 
+## Profile Loading
+
+`~/.profile` holds the shared environment (PATH, editor, version managers). Login shells source it through `~/.bash_profile` or `~/.zprofile`. Interactive non-login shells source it from `~/.bashrc` or `~/.zshrc`, and remote commands like `ssh host cmd` from `~/.bashrc` or `~/.zshenv`, unless `PROFILE_LOADED` shows that a parent shell already did.
+
 ## Environment Overrides
 
 `EDITOR`/`VISUAL` default to `nvim` if it's installed, else `vi` (`~/.profile`). The shell profile also sources `~/.env` if it exists — use it for machine-local env vars not tracked by chezmoi:

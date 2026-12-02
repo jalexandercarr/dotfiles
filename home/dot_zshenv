@@ -1,0 +1,9 @@
+# ~/.zshenv - executed by every zsh, including scripts
+
+# Remote commands (`ssh host cmd`) read no other user file, so load ~/.profile
+# here. Other shells get it from .zprofile or .zshrc, which run after macOS's
+# path_helper has reordered PATH.
+if [[ -n "${SSH_CONNECTION:-}" && ! -o interactive && ! -o login \
+    && -z "${PROFILE_LOADED:-}" && -f ~/.profile ]]; then
+    source ~/.profile
+fi

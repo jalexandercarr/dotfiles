@@ -1,4 +1,11 @@
-# ~/.bashrc - executed by bash(1) for interactive non-login shells
+# ~/.bashrc - executed by bash(1) for interactive non-login shells, and by
+# most Linux builds of bash for remote commands (`ssh host cmd`)
+
+# Non-login shells skip ~/.profile; load it unless a parent shell already did.
+# Must stay above the interactive check so that remote commands reach it.
+if [ -z "${PROFILE_LOADED:-}" ] && [ -f "$HOME/.profile" ]; then
+    . "$HOME/.profile"
+fi
 
 # If not running interactively, don't do anything
 case $- in
