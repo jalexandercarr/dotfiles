@@ -40,12 +40,17 @@ else
 fi
 
 # NVM (Node Version Manager) - add default node to PATH for non-interactive
-# login shells only (e.g. `bash -lc '...'`, cron). Interactive shells source
+# shells only (e.g. `bash -lc '...'`, `ssh host cmd`). Interactive shells source
 # nvm.sh from .bashrc/.zshrc instead, which does this same PATH setup itself
 # — skipping it here for interactive shells avoids prepending the same
-# directory onto PATH twice.
+# directory onto PATH twice. Checks $- rather than PS1, which a parent shell
+# may have exported to a non-interactive one.
 export NVM_DIR="$HOME/.nvm"
-if [ -z "${PS1-}" ] && [ -d "$NVM_DIR" ] && [ -f "$NVM_DIR/alias/default" ]; then
+case $- in
+    *i*) _nvm_interactive=1 ;;
+    *) _nvm_interactive="" ;;
+esac
+if [ -z "$_nvm_interactive" ] && [ -d "$NVM_DIR" ] && [ -f "$NVM_DIR/alias/default" ]; then
     _nvm_ver=$(cat "$NVM_DIR/alias/default")
     # Resolve one level of alias indirection (lts/* → lts/jod → v22.x.x)
     [ -f "$NVM_DIR/alias/$_nvm_ver" ] && _nvm_ver=$(cat "$NVM_DIR/alias/$_nvm_ver")
@@ -53,6 +58,7 @@ if [ -z "${PS1-}" ] && [ -d "$NVM_DIR" ] && [ -f "$NVM_DIR/alias/default" ]; the
     [ -d "$NVM_DIR/versions/node/$_nvm_ver/bin" ] && PATH="$NVM_DIR/versions/node/$_nvm_ver/bin:$PATH"
     unset _nvm_ver
 fi
+unset _nvm_interactive
 
 # goenv (Go version manager)
 export GOENV_ROOT="$HOME/.goenv"

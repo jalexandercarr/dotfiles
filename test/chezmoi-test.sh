@@ -569,6 +569,16 @@ if command -v zsh &>/dev/null; then
         check_fail "Local non-interactive zsh loads .profile"
     fi
     _check_env_isolated zsh
+
+    # zsh keeps a PS1 exported by a parent shell even when non-interactive, so
+    # .profile must detect interactive shells from $- instead
+    if [[ -d "$HOME/.nvm" ]]; then
+        if "${_clean_env[@]}" 'PS1=$ ' zsh -l -c '[[ ":$PATH:" == *"/.nvm/versions/node/"* ]]' 2>/dev/null; then
+            check_pass "node is on PATH in non-interactive login zsh with an exported PS1"
+        else
+            check_fail "node is not on PATH in non-interactive login zsh with an exported PS1"
+        fi
+    fi
     _check_no_repeats "$("${_clean_env[@]}" zsh -l -c 'zsh -l -c "$1"' _ "$_print_lists" 2>/dev/null)" \
         "nested login zsh"
 

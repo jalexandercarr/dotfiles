@@ -6,6 +6,6 @@ if [ -f "$HOME/.profile" ]; then
 fi
 
 # Source .bashrc for interactive login shells (aliases, completions, tool inits)
-if [ -n "$PS1" ] && [ -f "$HOME/.bashrc" ]; then
-    . "$HOME/.bashrc"
-fi
+case $- in
+    *i*) [ -f "$HOME/.bashrc" ] && . "$HOME/.bashrc" ;;
+esac
