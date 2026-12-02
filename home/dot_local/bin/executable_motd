@@ -1,5 +1,17 @@
 #!/bin/bash
 # motd - Display dynamic message of the day with live system stats
+#
+# Runs from the login shell (~/.profile), so it reports the user who actually
+# logged in. Fast stats are gathered live on every run. Slow checks (package
+# updates, chezmoi upstream changes) are read from a cache and refreshed in
+# the background when stale, so a login never waits on the network.
+#
+# Usage:
+#   motd                        Show the message of the day
+#   motd --refresh [CHECK...]   Refresh cached checks now (updates, chezmoi);
+#                               all of them when none are named
+#
+# Note: must stay compatible with macOS's /bin/bash 3.2.
 
 # Colors and formatting
 BOLD='\033[1m'
@@ -12,10 +24,250 @@ MAGENTA='\033[35m'
 WHITE='\033[97m'
 RESET='\033[0m'
 
+MOTD_CACHE_DIR="${XDG_CACHE_HOME:-$HOME/.cache}/motd"
+MOTD_LOCK_DIR="$MOTD_CACHE_DIR/refresh.lock"
+CACHED_CHECKS=(updates chezmoi)
+UPDATES_MAX_AGE_SECONDS=$((6 * 60 * 60))
+CHEZMOI_MAX_AGE_SECONDS=$((60 * 60))
+SECONDS_PER_MINUTE=60
+SECONDS_PER_HOUR=3600
+SECONDS_PER_DAY=86400
+EXIT_USAGE=2
+
+# Login shells read ~/.profile before the rc files that run `brew shellenv`,
+# so Homebrew (Apple Silicon prefix) may not be on PATH yet.
+HOMEBREW_BIN=/opt/homebrew/bin
+if [[ -d "$HOMEBREW_BIN" && ":$PATH:" != *":$HOMEBREW_BIN:"* ]]; then
+    PATH="$PATH:$HOMEBREW_BIN"
+fi
+
 # Sanitize a value for safe inclusion in a single-quoted shell assignment
 _sanitize() {
     printf '%s' "$1" | sed "s/'/'\\\\''/g"
 }
+
+# ---------------------------------------------------------------------------
+# Cache: one file per check, holding key=value lines with integer values.
+# Values are parsed, never sourced, so a corrupt file can't run code.
+# ---------------------------------------------------------------------------
+
+# Print KEY's value from cache file FILE; fails unless it's a non-negative integer
+_cache_value() {
+    local file="$1" key="$2" line
+    [[ -r "$file" ]] || return 1
+    while IFS= read -r line; do
+        if [[ "$line" =~ ^${key}=([0-9]+)$ ]]; then
+            printf '%s' "${BASH_REMATCH[1]}"
+            return 0
+        fi
+    done < "$file"
+    return 1
+}
+
+# Replace cache file NAME with stdin, atomically so readers never see half a file
+_write_cache() {
+    local name="$1" tmpfile
+    tmpfile=$(mktemp "$MOTD_CACHE_DIR/.$name.XXXXXX") || return 1
+    cat > "$tmpfile"
+    mv -f "$tmpfile" "$MOTD_CACHE_DIR/$name"
+}
+
+_max_age_seconds() {
+    case "$1" in
+        updates) echo "$UPDATES_MAX_AGE_SECONDS" ;;
+        chezmoi) echo "$CHEZMOI_MAX_AGE_SECONDS" ;;
+    esac
+}
+
+# Sets STALE_CHECKS to the cached checks that are missing or too old
+_find_stale_checks() {
+    local now="$1" check checked_at
+    STALE_CHECKS=()
+    for check in "${CACHED_CHECKS[@]}"; do
+        if ! checked_at=$(_cache_value "$MOTD_CACHE_DIR/$check" checked_at) ||
+            (( now - checked_at >= $(_max_age_seconds "$check") )); then
+            STALE_CHECKS+=("$check")
+        fi
+    done
+}
+
+_format_age() {
+    local seconds="$1"
+    if (( seconds < SECONDS_PER_MINUTE )); then
+        echo "just now"
+    elif (( seconds < SECONDS_PER_HOUR )); then
+        echo "$(( seconds / SECONDS_PER_MINUTE ))m ago"
+    elif (( seconds < SECONDS_PER_DAY )); then
+        echo "$(( seconds / SECONDS_PER_HOUR ))h ago"
+    else
+        echo "$(( seconds / SECONDS_PER_DAY ))d ago"
+    fi
+}
+
+# ---------------------------------------------------------------------------
+# Background refresh
+# ---------------------------------------------------------------------------
+
+# Take the refresh lock; fails if another live refresh holds it. mkdir is the
+# lock because it's atomic and, unlike flock, available on macOS.
+_acquire_lock() {
+    if mkdir "$MOTD_LOCK_DIR" 2>/dev/null; then
+        echo "$$" > "$MOTD_LOCK_DIR/pid"
+        return 0
+    fi
+
+    local holder
+    holder=$(cat "$MOTD_LOCK_DIR/pid" 2>/dev/null)
+    if [[ "$holder" =~ ^[0-9]+$ ]] && kill -0 "$holder" 2>/dev/null; then
+        return 1
+    fi
+
+    # The previous refresh died without releasing the lock; take it over
+    rm -rf "$MOTD_LOCK_DIR"
+    mkdir "$MOTD_LOCK_DIR" 2>/dev/null || return 1
+    echo "$$" > "$MOTD_LOCK_DIR/pid"
+}
+
+_release_lock() {
+    rm -rf "$MOTD_LOCK_DIR"
+}
+
+_refresh_updates() {
+    local count=0 has_pkg_manager=0 upgradable
+
+    if command -v apt &>/dev/null; then
+        has_pkg_manager=1
+        # Reads the local package lists, which apt-daily.timer keeps current
+        upgradable=$(apt list --upgradable 2>/dev/null | grep -c upgradable)
+        count=$(( count + upgradable ))
+    fi
+    if command -v dnf &>/dev/null; then
+        has_pkg_manager=1
+        count=$(( count + $(dnf check-update --quiet 2>/dev/null | wc -l | tr -d ' ') ))
+    elif command -v yum &>/dev/null; then
+        has_pkg_manager=1
+        count=$(( count + $(yum check-update --quiet 2>/dev/null | wc -l | tr -d ' ') ))
+    fi
+    if command -v brew &>/dev/null; then
+        has_pkg_manager=1
+        # brew outdated only compares against already-downloaded package data
+        brew update --quiet &>/dev/null
+        count=$(( count + $(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated --quiet 2>/dev/null | wc -l | tr -d ' ') ))
+    fi
+
+    _write_cache updates <<CACHE
+checked_at=$(date +%s)
+has_pkg_manager=$has_pkg_manager
+count=$count
+CACHE
+}
+
+_refresh_chezmoi() {
+    local installed=0 local_changes=0 upstream_commits=0
+
+    if command -v chezmoi &>/dev/null; then
+        installed=1
+        # Fetch rather than pull, so checking never changes the source directory.
+        # No terminal is attached, so never wait on a credential prompt.
+        GIT_TERMINAL_PROMPT=0 GIT_SSH_COMMAND="${GIT_SSH_COMMAND:-ssh} -o BatchMode=yes" \
+            chezmoi git -- fetch --quiet &>/dev/null
+        upstream_commits=$(chezmoi git -- rev-list --count 'HEAD..@{upstream}' 2>/dev/null)
+        [[ "$upstream_commits" =~ ^[0-9]+$ ]] || upstream_commits=0
+        local_changes=$(chezmoi status 2>/dev/null | wc -l | tr -d ' ')
+    fi
+
+    _write_cache chezmoi <<CACHE
+checked_at=$(date +%s)
+installed=$installed
+local_changes=$local_changes
+upstream_commits=$upstream_commits
+CACHE
+}
+
+refresh() {
+    local check
+    if (( $# == 0 )); then
+        set -- "${CACHED_CHECKS[@]}"
+    fi
+    for check in "$@"; do
+        case "$check" in
+            updates|chezmoi) ;;
+            *) echo "motd: unknown check '$check' (expected: ${CACHED_CHECKS[*]})" >&2; return "$EXIT_USAGE" ;;
+        esac
+    done
+
+    mkdir -p "$MOTD_CACHE_DIR" || return 1
+    _acquire_lock || return 0
+    trap _release_lock EXIT
+
+    for check in "$@"; do
+        case "$check" in
+            updates) _refresh_updates ;;
+            chezmoi) _refresh_chezmoi ;;
+        esac
+    done
+}
+
+# Start `motd --refresh` for the given checks without waiting for it
+_start_background_refresh() {
+    (( $# )) || return 0
+    # The subshell makes the refresh a grandchild, so it outlives this motd
+    # and can't hold up the login shell.
+    ( nohup "$BASH" "${BASH_SOURCE[0]}" --refresh "$@" </dev/null >/dev/null 2>&1 & )
+}
+
+# ---------------------------------------------------------------------------
+# Cached lines
+# ---------------------------------------------------------------------------
+
+_checked_suffix() {
+    local now="$1" checked_at="$2"
+    printf '%s' "${DIM}(checked $(_format_age $(( now - checked_at ))))${RESET}"
+}
+
+_updates_line() {
+    local now="$1" file="$MOTD_CACHE_DIR/updates" checked_at has_pkg_manager count
+    if ! checked_at=$(_cache_value "$file" checked_at) ||
+        ! has_pkg_manager=$(_cache_value "$file" has_pkg_manager) ||
+        ! count=$(_cache_value "$file" count); then
+        printf '%s' "${DIM}checking…${RESET}"
+        return
+    fi
+    if (( has_pkg_manager == 0 )); then
+        printf '%s' "N/A"
+        return
+    fi
+    printf '%s' "${count} packages available $(_checked_suffix "$now" "$checked_at")"
+}
+
+_chezmoi_line() {
+    local now="$1" file="$MOTD_CACHE_DIR/chezmoi" checked_at installed local_changes upstream_commits status
+    if ! checked_at=$(_cache_value "$file" checked_at) ||
+        ! installed=$(_cache_value "$file" installed) ||
+        ! local_changes=$(_cache_value "$file" local_changes) ||
+        ! upstream_commits=$(_cache_value "$file" upstream_commits); then
+        printf '%s' "${DIM}checking…${RESET}"
+        return
+    fi
+    if (( installed == 0 )); then
+        printf '%s' "${DIM}not installed${RESET}"
+        return
+    fi
+
+    # `chezmoi update` pulls and applies, so it covers local changes too
+    if (( upstream_commits > 0 )); then
+        status="${YELLOW}${upstream_commits} upstream commits${RESET} (run: chezmoi update)"
+    elif (( local_changes > 0 )); then
+        status="${YELLOW}${local_changes} files need update${RESET} (run: chezmoi apply)"
+    else
+        status="${GREEN}✓ Up to date${RESET}"
+    fi
+    printf '%s' "${status} $(_checked_suffix "$now" "$checked_at")"
+}
+
+# ---------------------------------------------------------------------------
+# Live stats
+# ---------------------------------------------------------------------------
 
 _gather_system_info() {
     local outfile="$1"
@@ -130,37 +382,6 @@ _gather_uptime() {
     echo "uptime_str='$(_sanitize "$uptime_str")'" > "$outfile"
 }
 
-_gather_updates() {
-    local outfile="$1"
-    local updates_count=0
-    local has_pkg_manager=false
-
-    if command -v apt &>/dev/null; then
-        has_pkg_manager=true
-        updates_count=$(( updates_count + $(apt list --upgradable 2>/dev/null | grep -c upgradable || echo 0) ))
-    fi
-    if command -v dnf &>/dev/null; then
-        has_pkg_manager=true
-        updates_count=$(( updates_count + $(dnf check-update --quiet 2>/dev/null | wc -l | tr -d ' ') ))
-    elif command -v yum &>/dev/null; then
-        has_pkg_manager=true
-        updates_count=$(( updates_count + $(yum check-update --quiet 2>/dev/null | wc -l | tr -d ' ') ))
-    fi
-    if command -v brew &>/dev/null; then
-        has_pkg_manager=true
-        updates_count=$(( updates_count + $(HOMEBREW_NO_AUTO_UPDATE=1 brew outdated 2>/dev/null | wc -l | tr -d ' ') ))
-    fi
-
-    local updates_info
-    if [[ "$has_pkg_manager" == true ]]; then
-        updates_info="${updates_count} packages"
-    else
-        updates_info="N/A"
-    fi
-
-    echo "updates_info='$(_sanitize "$updates_info")'" > "$outfile"
-}
-
 _gather_users() {
     local outfile="$1"
     local active_users users_list
@@ -179,27 +400,8 @@ users_list='$(_sanitize "$users_list")'
 VARS
 }
 
-_gather_chezmoi() {
-    local outfile="$1"
-    local chezmoi_status
-
-    if command -v chezmoi &>/dev/null; then
-        chezmoi update --apply=false &>/dev/null || true
-        local chezmoi_changes
-        chezmoi_changes=$(chezmoi status 2>/dev/null | wc -l | tr -d ' ')
-        if [[ "$chezmoi_changes" -gt 0 ]]; then
-            chezmoi_status="${YELLOW}${chezmoi_changes} files need update${RESET} (run: chezmoi apply)"
-        else
-            chezmoi_status="${GREEN}✓ Up to date${RESET}"
-        fi
-    else
-        chezmoi_status="${DIM}not installed${RESET}"
-    fi
-
-    echo "chezmoi_status='$(_sanitize "$chezmoi_status")'" > "$outfile"
-}
-
 generate_motd() {
+    local now="$1"
     local tmpdir
     tmpdir=$(mktemp -d)
 
@@ -209,9 +411,7 @@ generate_motd() {
     _gather_disk "$tmpdir/disk" &
     _gather_ip "$tmpdir/ip" &
     _gather_uptime "$tmpdir/uptime" &
-    _gather_updates "$tmpdir/updates" &
     _gather_users "$tmpdir/users" &
-    _gather_chezmoi "$tmpdir/chezmoi" &
     wait
 
     # Read results into current shell
@@ -219,18 +419,20 @@ generate_motd() {
     local mem_total mem_used mem_percent
     local disk_total disk_used disk_percent
     local ip_addr uptime_str
-    local updates_info active_users users_list chezmoi_status
+    local active_users users_list
 
     source "$tmpdir/system"
     source "$tmpdir/memory"
     source "$tmpdir/disk"
     source "$tmpdir/ip"
     source "$tmpdir/uptime"
-    source "$tmpdir/updates"
     source "$tmpdir/users"
-    source "$tmpdir/chezmoi"
 
     rm -rf "$tmpdir"
+
+    local updates_line chezmoi_line
+    updates_line=$(_updates_line "$now")
+    chezmoi_line=$(_chezmoi_line "$now")
 
     # Build progress bar function
     progress_bar() {
@@ -289,12 +491,42 @@ ${CYAN}╚${border}╝${RESET}
   └─ ${DIM}IP Address${RESET}   ${ip_addr}
 
   ${BOLD}${GREEN}STATUS${RESET}
-  ├─ ${DIM}Updates${RESET}      ${updates_info} available
-  ├─ ${DIM}Chezmoi${RESET}      ${chezmoi_status}
+  ├─ ${DIM}Updates${RESET}      ${updates_line}
+  ├─ ${DIM}Chezmoi${RESET}      ${chezmoi_line}
   └─ ${DIM}Sessions${RESET}     ${active_users} active (${users_list})
 
 ${DIM}────────────────────────────────────────────────────────────────────────${RESET}
 EOF
 }
 
-echo -e "$(generate_motd)"
+usage() {
+    sed -n 's/^# \{0,1\}//; 2,12p' "${BASH_SOURCE[0]}"
+}
+
+main() {
+    case "${1-}" in
+        --refresh)
+            shift
+            refresh "$@"
+            return
+            ;;
+        -h|--help)
+            usage
+            return 0
+            ;;
+        "")
+            ;;
+        *)
+            usage >&2
+            return "$EXIT_USAGE"
+            ;;
+    esac
+
+    local now
+    now=$(date +%s)
+    _find_stale_checks "$now"
+    echo -e "$(generate_motd "$now")"
+    _start_background_refresh "${STALE_CHECKS[@]}"
+}
+
+main "$@"

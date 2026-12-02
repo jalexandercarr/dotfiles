@@ -44,6 +44,10 @@ shellcheck: ## Lint shell scripts (and rendered chezmoi templates) with shellche
 test-hooks: ## Run Claude Code safety hook tests (host, no container needed)
 	./test/hooks-test.sh
 
+.PHONY: test-motd
+test-motd: ## Test motd's cache, background refresh, and user line (host, no container needed)
+	./test/motd-test.sh
+
 .PHONY: test-ghcr-cleanup
 test-ghcr-cleanup: ## Test the GHCR cleanup keep/delete rules against fixtures
 	./test/ghcr-cleanup-test.sh
@@ -134,6 +138,7 @@ help: ## Show this help
 	@echo "  build-dev              Build the dev container image (single-arch)"
 	@echo "  shellcheck             Lint shell scripts and rendered chezmoi templates"
 	@echo "  test-hooks             Run Claude Code safety hook tests (host, no container)"
+	@echo "  test-motd              Test motd cache, background refresh, and user line"
 	@echo "  test-ghcr-cleanup      Test the GHCR cleanup keep/delete rules"
 	@echo "  test-log-helper        Test the install script log helper"
 	@echo "  test                   Run chezmoi tests on all containers"

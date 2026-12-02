@@ -50,6 +50,7 @@ STATIC_FILES=(
     home/run_onchange_post-configure-claude-json.sh
     test/chezmoi-test.sh
     test/hooks-test.sh
+    test/motd-test.sh
     test/ghcr-cleanup-test.sh
     test/log-helper-test.sh
     .github/scripts/ghcr-cleanup.sh
