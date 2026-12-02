@@ -1,6 +1,12 @@
 # ~/.profile - executed by the command interpreter for login shells
 # Not read by bash(1) if ~/.bash_profile or ~/.bash_login exists.
 
+# Homebrew (macOS). Set up first so that the user and version-manager
+# directories prepended below take precedence over Homebrew's.
+if [ -x /opt/homebrew/bin/brew ]; then
+    eval "$(/opt/homebrew/bin/brew shellenv sh)"
+fi
+
 # Add user bin directories to PATH
 if [ -d "$HOME/bin" ]; then
     PATH="$HOME/bin:$PATH"
