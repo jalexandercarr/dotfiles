@@ -47,6 +47,7 @@ STATIC_FILES=(
     home/dot_local/bin/executable_chezmoi-log-helper.sh
     home/dot_local/bin/executable_motd
     home/run_onchange_post-configure-claude-json.sh
+    home/run_once_cleanup-system-motd.sh
     test/chezmoi-test.sh
     test/hooks-test.sh
     test/motd-test.sh

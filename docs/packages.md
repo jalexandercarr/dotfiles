@@ -63,6 +63,8 @@ Custom message of the day showing the logged-in user, OS, memory, disk, IP addre
 - Live stats are gathered on every run. The slow checks — package updates (`apt`, `dnf`/`yum`, `brew`) and chezmoi upstream changes — are cached in `~/.cache/motd/` and refreshed in the background when older than 6 hours (updates) or 1 hour (chezmoi), so a login never waits on the network. Each line shows how old its result is. Run `motd --refresh` to refresh them now.
 - The chezmoi check only fetches; it never pulls or applies.
 
+Earlier versions installed into `/etc/update-motd.d/` or `/etc/motd`, which ran as root and showed the wrong user. A one-time script (`run_once_cleanup-system-motd.sh`) removes those files; without passwordless sudo it prints the commands to run instead.
+
 ## vscode
 
 Copies settings, keybindings, and extensions list to the VS Code user directory. Installs extensions automatically if `code` CLI is available.
