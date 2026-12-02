@@ -56,10 +56,12 @@ FiraMono Nerd Font (.otf/.ttf) installed to the system font directory.
 
 ## motd
 
-Custom message of the day showing OS, memory, disk, IP address, and uptime.
+Custom message of the day showing the logged-in user, OS, memory, disk, IP address, uptime, available package updates, and chezmoi status.
 
-- Linux with `update-motd.d`: dynamic script in `/etc/update-motd.d/`
-- macOS and other Linux: static `/etc/motd`
+- Runs from `~/.profile` for interactive login shells (local terminals and SSH), so it shows the user who logged in. Run `motd` any time to see it again.
+- Skipped inside tmux, and when `~/.hushlogin` exists.
+- Live stats are gathered on every run. The slow checks — package updates (`apt`, `dnf`/`yum`, `brew`) and chezmoi upstream changes — are cached in `~/.cache/motd/` and refreshed in the background when older than 6 hours (updates) or 1 hour (chezmoi), so a login never waits on the network. Each line shows how old its result is. Run `motd --refresh` to refresh them now.
+- The chezmoi check only fetches; it never pulls or applies.
 
 ## vscode
 

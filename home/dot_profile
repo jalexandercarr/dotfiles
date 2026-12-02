@@ -107,3 +107,15 @@ unset -f _dedupe_path
 # Lets .bashrc, .zshrc and .zshenv skip re-sourcing this file (and duplicating
 # PATH entries)
 export PROFILE_LOADED=1
+
+# Message of the day, for interactive logins (local terminals and SSH). Runs
+# here rather than from /etc/update-motd.d so it reports the logged-in user,
+# not root. Skipped inside tmux, where every new pane is a login shell, and
+# when ~/.hushlogin exists (the standard opt-out).
+case $- in
+    *i*)
+        if [ -z "${TMUX-}" ] && [ ! -e "$HOME/.hushlogin" ] && [ -x "$HOME/.local/bin/motd" ]; then
+            "$HOME/.local/bin/motd"
+        fi
+        ;;
+esac

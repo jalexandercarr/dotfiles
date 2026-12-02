@@ -46,7 +46,6 @@ STATIC_FILES=(
     home/dot_claude/hooks/executable_protect-sensitive-files.sh
     home/dot_local/bin/executable_chezmoi-log-helper.sh
     home/dot_local/bin/executable_motd
-    home/dot_local/bin/executable_motd-static
     home/run_onchange_post-configure-claude-json.sh
     test/chezmoi-test.sh
     test/hooks-test.sh

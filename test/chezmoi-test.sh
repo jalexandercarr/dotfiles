@@ -391,8 +391,29 @@ if [[ "$SKIP_PACKAGES" == "false" ]]; then
         check_fail "MOTD script not found at ~/.local/bin/motd"
     fi
 
-    # MOTD static script
-    check_file "$HOME/.local/bin/motd-static" "MOTD static script"
+    # MOTD behavior: cache, background refresh, and the user line
+    if "$DOTFILES_DIR/test/motd-test.sh" "$HOME/.local/bin/motd"; then
+        check_pass "motd tests pass against the installed script"
+    else
+        check_fail "motd tests failed against the installed script"
+    fi
+
+    # MOTD runs from interactive login shells only, so scp/rsync stay clean
+    if bash -lic 'true' 2>/dev/null | grep -q "User.*$(id -un)"; then
+        check_pass "MOTD shows the logged-in user in an interactive login shell"
+    else
+        check_fail "MOTD missing or showing the wrong user in an interactive login shell"
+    fi
+    if [[ -z "$(bash -lc 'true' 2>/dev/null)" ]]; then
+        check_pass "MOTD is silent in non-interactive login shells"
+    else
+        check_fail "MOTD prints in non-interactive login shells (breaks scp/rsync)"
+    fi
+    if [[ -z "$(env TMUX=test bash -lic 'true' 2>/dev/null)" ]]; then
+        check_pass "MOTD is skipped inside tmux"
+    else
+        check_fail "MOTD prints inside tmux"
+    fi
 
     # VSCode configuration
     VSCODE_CONFIG_DIR="$HOME/.config/Code/User"
