@@ -173,6 +173,22 @@ EOF
 check_file "$HOME/.config/chezmoi/chezmoi.yaml" "chezmoi config"
 
 # ============================================================================
+# SEED OLD SYSTEM MOTD FILES
+# ============================================================================
+# Files the old run_onchange_install-motd.sh created, so the check after apply
+# proves run_once_cleanup-system-motd.sh removes them.
+# TEMPORARY: remove along with run_once_cleanup-system-motd.sh.
+
+OLD_DYNAMIC_MOTD=/etc/update-motd.d/99-custom-motd
+OLD_STATIC_MOTD_SCRIPT="$HOME/.local/bin/motd-static"
+mkdir -p "$HOME/.local/bin"
+printf '#!/bin/bash\n# motd-static - Display lightweight message of the day with system info only\n' > "$OLD_STATIC_MOTD_SCRIPT"
+if sudo -n mkdir -p /etc/update-motd.d 2>/dev/null; then
+    printf '#!/bin/bash\n# motd - Display dynamic message of the day with live system stats\n' |
+        sudo -n tee "$OLD_DYNAMIC_MOTD" >/dev/null
+fi
+
+# ============================================================================
 # INITIALIZE CHEZMOI WITH LOCAL SOURCE
 # ============================================================================
 
@@ -413,6 +429,19 @@ if [[ "$SKIP_PACKAGES" == "false" ]]; then
         check_pass "MOTD is skipped inside tmux"
     else
         check_fail "MOTD prints inside tmux"
+    fi
+
+    # Old system-wide MOTD removed by run_once_cleanup-system-motd.sh
+    # TEMPORARY: remove along with that script.
+    if [[ ! -e "$OLD_DYNAMIC_MOTD" ]]; then
+        check_pass "Old $OLD_DYNAMIC_MOTD removed"
+    else
+        check_fail "Old $OLD_DYNAMIC_MOTD still present"
+    fi
+    if [[ ! -e "$OLD_STATIC_MOTD_SCRIPT" ]]; then
+        check_pass "Old motd-static script removed"
+    else
+        check_fail "Old motd-static script still present"
     fi
 
     # VSCode configuration
