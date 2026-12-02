@@ -47,6 +47,7 @@ check_file ~/.gitconfig   ".gitconfig"
 check_file ~/.aliases     ".aliases"
 check_file ~/.npmrc       ".npmrc"
 check_file ~/.zprofile    ".zprofile"
+check_file ~/.zshenv      ".zshenv"
 check_file ~/.profile     ".profile"
 
 echo ""

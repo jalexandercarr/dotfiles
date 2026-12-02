@@ -59,7 +59,13 @@ if [ -d "/Applications/Obsidian.app/Contents/MacOS" ]; then
     export PATH="$PATH:/Applications/Obsidian.app/Contents/MacOS"
 fi
 
-# Source local environment overrides (not managed by chezmoi)
+# Source local environment overrides (not managed by chezmoi). Remote commands
+# load this too, and scp/rsync/git use their stdin and stdout as a data channel,
+# so keep .env from reading the one or writing to the other.
 if [ -f "$HOME/.env" ]; then
-    . "$HOME/.env"
+    . "$HOME/.env" </dev/null >&2
 fi
+
+# Lets .bashrc, .zshrc and .zshenv skip re-sourcing this file (and duplicating
+# PATH entries)
+export PROFILE_LOADED=1

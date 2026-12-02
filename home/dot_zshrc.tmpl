@@ -1,5 +1,11 @@
 # ~/.zshrc - executed by zsh(1) for interactive shells
 
+# Non-login shells skip ~/.zprofile, and so ~/.profile; load it unless a parent
+# shell already did.
+if [[ -z "${PROFILE_LOADED:-}" && -f ~/.profile ]]; then
+    source ~/.profile
+fi
+
 # If not running interactively, don't do anything
 [[ $- != *i* ]] && return
 

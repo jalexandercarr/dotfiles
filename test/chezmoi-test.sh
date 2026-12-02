@@ -209,6 +209,7 @@ check_file "$HOME/.bashrc" "bashrc"
 check_file "$HOME/.zshrc" "zshrc"
 check_file "$HOME/.profile" "profile"
 check_file "$HOME/.zprofile" "zprofile"
+check_file "$HOME/.zshenv" "zshenv"
 
 # Git configuration
 check_file "$HOME/.gitconfig" "gitconfig"
@@ -456,6 +457,62 @@ fi
 
 unset -f _check_bash_profile_path
 
+# Non-login bash must load .profile exactly once via .bashrc. `env -i` drops the
+# PROFILE_LOADED this script inherited, and the SSH variables make bash and zsh
+# treat a non-interactive command as they do under sshd.
+_clean_env=(env -i "HOME=$HOME" "PATH=/usr/local/bin:/usr/bin:/bin" TERM=dumb)
+_ssh_env=("${_clean_env[@]}" "SSH_CLIENT=127.0.0.1 1 22" "SSH_CONNECTION=127.0.0.1 1 127.0.0.1 22")
+_print_env='printf "PATH=:%s:\nEDITOR=%s\n" "$PATH" "${EDITOR-}"'
+
+# Asserts that output of $_print_env shows .profile was loaded exactly once
+_check_profile_loaded_once() {
+    local output="$1"
+    local desc="$2"
+    local count
+    count=$(sed -n 's/^PATH=//p' <<< "$output" | tr ':' '\n' | grep -cFx "$HOME/.local/bin" || true)
+    if [[ "$count" -eq 1 ]] && grep -q '^EDITOR=.' <<< "$output"; then
+        check_pass ".profile loaded once in $desc"
+    else
+        check_fail ".profile not loaded exactly once in $desc (~/.local/bin on PATH $count times)"
+    fi
+}
+
+_check_profile_loaded_once "$("${_ssh_env[@]}" bash -c "$_print_env" 2>/dev/null)" \
+    "non-interactive bash over SSH"
+_check_profile_loaded_once "$("${_clean_env[@]}" bash -i -c "$_print_env" 2>/dev/null)" \
+    "interactive non-login bash"
+_check_profile_loaded_once "$("${_clean_env[@]}" bash -l -c "$_print_env" 2>/dev/null)" \
+    "non-interactive login bash"
+_check_profile_loaded_once "$("${_clean_env[@]}" bash -l -i -c "$_print_env" 2>/dev/null)" \
+    "interactive login bash"
+
+# A parent shell that loaded .profile must stop child shells from reloading it
+_check_profile_loaded_once \
+    "$("${_ssh_env[@]}" bash -c '. "$HOME/.bashrc"; '"$_print_env" 2>/dev/null)" \
+    "bash that sources .bashrc again"
+
+# A .env that prints and reads stdin must not disturb a remote command's data
+# channel, and its exports must still apply. Uses a scratch HOME so the real
+# ~/.env is left alone.
+_env_home=$(mktemp -d)
+cp "$HOME/.profile" "$HOME/.bashrc" "$HOME/.zshenv" "$_env_home/"
+cat > "$_env_home/.env" << 'EOF'
+echo "noise from .env"
+read -r _discarded
+export ENV_MARKER=set
+EOF
+_check_env_isolated() {
+    local shell="$1"
+    local output
+    output=$(echo payload | "${_ssh_env[@]}" "HOME=$_env_home" "$shell" -c 'echo "$(cat):$ENV_MARKER"' 2>/dev/null || true)
+    if [[ "$output" == "payload:set" ]]; then
+        check_pass ".env applies without touching stdin/stdout in $shell over SSH"
+    else
+        check_fail ".env disturbed stdin/stdout or was not loaded in $shell over SSH (got: $output)"
+    fi
+}
+_check_env_isolated bash
+
 # zsh PATH checks (if zsh is available)
 if command -v zsh &>/dev/null; then
     # Interactive zsh sources .zshrc → NVM is loaded
@@ -468,6 +525,33 @@ if command -v zsh &>/dev/null; then
         fi
         unset _zsh_node
     fi
+
+    # Interactive zsh must load .profile exactly once, whether via .zshrc
+    # (non-login), .zprofile (login), or a parent bash
+    _check_profile_loaded_once "$("${_clean_env[@]}" zsh -i -c "$_print_env" 2>/dev/null)" \
+        "interactive non-login zsh"
+    _check_profile_loaded_once "$("${_clean_env[@]}" zsh -l -i -c "$_print_env" 2>/dev/null)" \
+        "interactive login zsh"
+    _check_profile_loaded_once \
+        "$("${_clean_env[@]}" bash -l -c 'zsh -i -c "$1"' _ "$_print_env" 2>/dev/null)" \
+        "interactive zsh started from login bash"
+
+    # Remote commands load .profile via .zshenv; other non-interactive zsh skips it
+    _check_profile_loaded_once "$("${_ssh_env[@]}" zsh -c "$_print_env" 2>/dev/null)" \
+        "non-interactive zsh over SSH"
+    _check_profile_loaded_once "$("${_ssh_env[@]}" zsh -l -c "$_print_env" 2>/dev/null)" \
+        "non-interactive login zsh over SSH"
+    _check_profile_loaded_once "$("${_ssh_env[@]}" zsh -l -i -c "$_print_env" 2>/dev/null)" \
+        "interactive login zsh over SSH"
+    _check_profile_loaded_once \
+        "$("${_ssh_env[@]}" zsh -c 'zsh -c "$1"' _ "$_print_env" 2>/dev/null)" \
+        "zsh script run by a remote command"
+    if [[ -z "$("${_clean_env[@]}" zsh -c 'echo "${PROFILE_LOADED-}"' 2>/dev/null)" ]]; then
+        check_pass "Local non-interactive zsh does not load .profile"
+    else
+        check_fail "Local non-interactive zsh loads .profile"
+    fi
+    _check_env_isolated zsh
 
     # Login zsh sources .zprofile → .profile → goenv/pyenv shims are on PATH
     if [[ -d "$HOME/.goenv" ]]; then
@@ -492,6 +576,10 @@ if command -v zsh &>/dev/null; then
 else
     log_warn "zsh not installed — skipping zsh PATH checks"
 fi
+
+rm -rf "$_env_home"
+unset -f _check_profile_loaded_once _check_env_isolated
+unset _clean_env _ssh_env _print_env _env_home
 
 # ============================================================================
 # SUMMARY
