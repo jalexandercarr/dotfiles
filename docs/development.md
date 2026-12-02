@@ -27,6 +27,7 @@ make test-ubuntu     # Ubuntu only
 make test-amazon     # Amazon Linux only
 make shellcheck      # Lint shell scripts and rendered chezmoi templates
 make test-hooks      # Run Claude Code safety hook tests (host, no container)
+make test-motd       # Run motd cache/refresh tests (host, no container)
 make test-ghcr-cleanup # Test the GHCR cleanup keep/delete rules (fixtures, no network)
 make test-log-helper # Test the install script log helper (host, no container)
 make manual-test     # Interactive container for manual testing
