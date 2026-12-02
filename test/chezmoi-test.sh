@@ -513,6 +513,23 @@ _check_env_isolated() {
 }
 _check_env_isolated bash
 
+# A login shell inside another re-runs .profile; PATH and LS_COLORS must not
+# collect repeated entries
+_print_lists='printf "%s\n%s\n" "$PATH" "${LS_COLORS-}"'
+_check_no_repeats() {
+    local output="$1"
+    local desc="$2"
+    local repeated
+    repeated=$(tr ':' '\n' <<< "$output" | grep -v '^$' | sort | uniq -d | tr '\n' ' ')
+    if [[ -n "$output" && -z "$repeated" ]]; then
+        check_pass "No repeated PATH or LS_COLORS entries in $desc"
+    else
+        check_fail "Repeated PATH or LS_COLORS entries in $desc: ${repeated:-<no output>}"
+    fi
+}
+_check_no_repeats "$("${_clean_env[@]}" bash -l -c 'bash -l -c "$1"' _ "$_print_lists" 2>/dev/null)" \
+    "nested login bash"
+
 # zsh PATH checks (if zsh is available)
 if command -v zsh &>/dev/null; then
     # Interactive zsh sources .zshrc → NVM is loaded
@@ -552,6 +569,8 @@ if command -v zsh &>/dev/null; then
         check_fail "Local non-interactive zsh loads .profile"
     fi
     _check_env_isolated zsh
+    _check_no_repeats "$("${_clean_env[@]}" zsh -l -c 'zsh -l -c "$1"' _ "$_print_lists" 2>/dev/null)" \
+        "nested login zsh"
 
     # Login zsh sources .zprofile → .profile → goenv/pyenv shims are on PATH
     if [[ -d "$HOME/.goenv" ]]; then
@@ -578,8 +597,8 @@ else
 fi
 
 rm -rf "$_env_home"
-unset -f _check_profile_loaded_once _check_env_isolated
-unset _clean_env _ssh_env _print_env _env_home
+unset -f _check_profile_loaded_once _check_env_isolated _check_no_repeats
+unset _clean_env _ssh_env _print_env _env_home _print_lists
 
 # ============================================================================
 # SUMMARY
