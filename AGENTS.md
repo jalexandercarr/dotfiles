@@ -1,6 +1,6 @@
 ## What This Repo Is
 
-Cross-platform dotfiles managed with [chezmoi](https://www.chezmoi.io/). The `home/` directory is the chezmoi source — file naming conventions map directly to the home directory at apply time (e.g., `dot_bashrc.tmpl` → `~/.bashrc`).
+Cross-platform dotfiles managed with [chezmoi](https://www.chezmoi.io/). The `home/` directory is the chezmoi source — file naming conventions map directly to the home directory at apply time (e.g., `dot_bashrc` → `~/.bashrc`, `dot_gitconfig.tmpl` → `~/.gitconfig`).
 
 ## Repository Layout
 

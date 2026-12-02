@@ -5,13 +5,12 @@
 #
 # Requires `shellcheck` and `chezmoi` on PATH.
 #
-# Most dotfiles carry a .tmpl suffix for consistency but contain no actual
-# {{ }} template directives, so they're linted directly. The run_once_*/
-# run_onchange_* install scripts DO contain template directives (package
-# guards, welcome-script printf substitutions), which read as shell syntax
-# errors on their own — those are rendered first via `chezmoi
-# execute-template` (with every package/add-on enabled, to cover every
-# branch) and the rendered output is linted instead.
+# Shell dotfiles contain no {{ }} template directives, so they're linted
+# directly. The run_once_*/run_onchange_* install scripts DO contain template
+# directives (package guards, welcome-script printf substitutions), which read
+# as shell syntax errors on their own — those are rendered first via `chezmoi
+# execute-template` (with every package/add-on enabled, to cover every branch)
+# and the rendered output is linted instead.
 #
 # .zshrc and .zsh_completion are intentionally excluded: shellcheck has no
 # zsh dialect, and zsh-only syntax (glob qualifiers, prompt escapes, etc.)
@@ -34,7 +33,7 @@ SEVERITY="${SHELLCHECK_SEVERITY:-error}"
 FAILED=0
 
 STATIC_FILES=(
-    home/dot_bashrc.tmpl
+    home/dot_bashrc
     home/dot_profile
     home/dot_aliases
     home/dot_bash_completion
